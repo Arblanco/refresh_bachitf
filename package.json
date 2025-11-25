@@ -1,0 +1,24 @@
+{
+  "name": "beverage-dashboard",
+  "version": "1.0.0",
+  "description": "Sistema de administración de refrescos con autenticación robusta y monitoreo asíncrono",
+  "scripts": {
+    "install:all": "cd backend-node && npm install",
+    "start:backend": "cd backend-node && npm start",
+    "start:python": "cd api-python && python main.py",
+    "dev": "concurrently \"npm run start:backend\" \"npm run start:python\""
+  },
+  "keywords": [
+    "dashboard",
+    "beverages",
+    "nodejs",
+    "python",
+    "jwt",
+    "websocket"
+  ],
+  "author": "",
+  "license": "MIT",
+  "devDependencies": {
+    "concurrently": "^8.2.2"
+  }
+}

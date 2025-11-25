@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Beverage Dashboard - Sistema de Refrescos</title>
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <!-- Login Screen -->
+    <div id="login-screen" class="screen active">
+        <div class="login-container">
+            <div class="login-header">
+                <div class="logo">🥤</div>
+                <h1>Beverage Dashboard</h1>
+                <p>Sistema de Administración de Refrescos</p>
+            </div>
+            <form id="login-form" class="login-form">
+                <div class="form-group">
+                    <label for="login-username">Usuario</label>
+                    <input type="text" id="login-username" placeholder="Ingrese su usuario" required>
+                </div>
+                <div class="form-group">
+                    <label for="login-password">Contraseña</label>
+                    <input type="password" id="login-password" placeholder="Ingrese su contraseña" required>
+                </div>
+                <button type="submit" class="btn btn-primary btn-block">
+                    <span class="btn-text">Iniciar Sesión</span>
+                    <span class="btn-loader hidden"></span>
+                </button>
+                <div id="login-error" class="error-message hidden"></div>
+            </form>
+            <div class="login-footer">
+                <p>Usuario demo: <strong>admin</strong> / Contraseña: <strong>admin123</strong></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Dashboard -->
+    <div id="dashboard-screen" class="screen">
+        <!-- Sidebar -->
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-small">🥤</div>
+                <span class="brand-name">Beverage</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="#" class="nav-item active" data-section="overview">
+                    <span class="nav-icon">📊</span>
+                    <span class="nav-text">Resumen</span>
+                </a>
+                <a href="#" class="nav-item" data-section="beverages">
+                    <span class="nav-icon">🍹</span>
+                    <span class="nav-text">Refrescos</span>
+                </a>
+                <a href="#" class="nav-item" data-section="actions">
+                    <span class="nav-icon">⚡</span>
+                    <span class="nav-text">Acciones</span>
+                </a>
+                <a href="#" class="nav-item" data-section="logs">
+                    <span class="nav-icon">📋</span>
+                    <span class="nav-text">Historial</span>
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="connection-status">
+                    <span class="status-dot" id="ws-status"></span>
+                    <span class="status-text">Desconectado</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header class="main-header">
+                <div class="header-left">
+                    <button class="menu-toggle" id="menu-toggle">☰</button>
+                    <h2 id="section-title">Resumen</h2>
+                </div>
+                <div class="header-right">
+                    <div class="user-info">
+                        <span class="user-name" id="user-display"></span>
+                        <span class="user-role" id="user-role"></span>
+                    </div>
+                    <button class="btn btn-outline" id="logout-btn">Cerrar Sesión</button>
+                </div>
+            </header>
+
+            <!-- Content Sections -->
+            <div class="content-wrapper">
+                <!-- Overview Section -->
+                <section id="overview-section" class="content-section active">
+                    <div class="stats-grid">
+                        <div class="stat-card">
+                            <div class="stat-icon">📦</div>
+                            <div class="stat-info">
+                                <span class="stat-value" id="stat-total-products">0</span>
+                                <span class="stat-label">Total Productos</span>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">🏷️</div>
+                            <div class="stat-info">
+                                <span class="stat-value" id="stat-total-stock">0</span>
+                                <span class="stat-label">Stock Total</span>
+                            </div>
+                        </div>
+                        <div class="stat-card">
+                            <div class="stat-icon">💰</div>
+                            <div class="stat-info">
+                                <span class="stat-value" id="stat-inventory-value">$0</span>
+                                <span class="stat-label">Valor Inventario</span>
+                            </div>
+                        </div>
+                        <div class="stat-card warning">
+                            <div class="stat-icon">⚠️</div>
+                            <div class="stat-info">
+                                <span class="stat-value" id="stat-low-stock">0</span>
+                                <span class="stat-label">Stock Bajo</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="charts-row">
+                        <div class="card">
+                            <div class="card-header">
+                                <h3>Distribución por Tipo</h3>
+                            </div>
+                            <div class="card-body">
+                                <div id="type-distribution" class="distribution-chart"></div>
+                            </div>
+                        </div>
+                        <div class="card">
+                            <div class="card-header">
+                                <h3>Actividad Reciente</h3>
+                            </div>
+                            <div class="card-body">
+                                <div id="recent-activity" class="activity-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Beverages Section -->
+                <section id="beverages-section" class="content-section">
+                    <div class="section-header">
+                        <div class="filters">
+                            <input type="text" id="search-beverages" class="search-input" placeholder="Buscar refrescos...">
+                            <select id="filter-type" class="filter-select">
+                                <option value="">Todos los tipos</option>
+                            </select>
+                            <select id="filter-brand" class="filter-select">
+                                <option value="">Todas las marcas</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-primary" id="add-beverage-btn">+ Agregar Refresco</button>
+                    </div>
+
+                    <div class="table-container">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Nombre</th>
+                                    <th>Marca</th>
+                                    <th>Tipo</th>
+                                    <th>Precio</th>
+                                    <th>Stock</th>
+                                    <th>Estado</th>
+                                    <th>Acciones</th>
+                                </tr>
+                            </thead>
+                            <tbody id="beverages-table-body">
+                                <!-- Dynamic content -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div class="pagination" id="beverages-pagination"></div>
+                </section>
+
+                <!-- Actions Section -->
+                <section id="actions-section" class="content-section">
+                    <div class="actions-grid">
+                        <div class="action-card" data-action="sync_inventory">
+                            <div class="action-icon">🔄</div>
+                            <h3>Sincronizar Inventario</h3>
+                            <p>Sincroniza el inventario con el sistema de almacén</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="backup_database">
+                            <div class="action-icon">💾</div>
+                            <h3>Backup Base de Datos</h3>
+                            <p>Crea una copia de seguridad de la base de datos</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="export_report">
+                            <div class="action-icon">📊</div>
+                            <h3>Exportar Reporte</h3>
+                            <p>Genera un reporte del inventario actual</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="system_check">
+                            <div class="action-icon">🔍</div>
+                            <h3>Verificación del Sistema</h3>
+                            <p>Ejecuta una verificación de salud del sistema</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                    </div>
+
+                    <!-- Progress Monitor -->
+                    <div class="card" id="action-progress-card" style="display: none;">
+                        <div class="card-header">
+                            <h3>Progreso de Acción</h3>
+                            <span class="action-status" id="current-action-status">En progreso</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="progress-container">
+                                <div class="progress-bar">
+                                    <div class="progress-fill" id="action-progress-bar"></div>
+                                </div>
+                                <span class="progress-text" id="action-progress-text">0%</span>
+                            </div>
+                            <p class="progress-message" id="action-progress-message">Iniciando...</p>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Logs Section -->
+                <section id="logs-section" class="content-section">
+                    <div class="section-header">
+                        <h3>Historial de Acciones</h3>
+                        <button class="btn btn-outline" id="refresh-logs-btn">🔄 Actualizar</button>
+                    </div>
+                    <div class="logs-container" id="logs-container">
+                        <!-- Dynamic content -->
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <!-- Modal -->
+    <div id="modal-overlay" class="modal-overlay hidden">
+        <div class="modal" id="modal">
+            <div class="modal-header">
+                <h3 id="modal-title">Modal</h3>
+                <button class="modal-close" id="modal-close">&times;</button>
+            </div>
+            <div class="modal-body" id="modal-body">
+                <!-- Dynamic content -->
+            </div>
+            <div class="modal-footer" id="modal-footer">
+                <!-- Dynamic buttons -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <script src="js/api.js"></script>
+    <script src="js/websocket.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
