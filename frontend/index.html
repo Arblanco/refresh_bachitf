@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Beverage Dashboard - Sistema de Refrescos</title>
+    <title>DB Refresh Manager - Panel de Administracion</title>
     <link rel="stylesheet" href="css/styles.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
@@ -12,28 +12,71 @@
     <!-- Login Screen -->
     <div id="login-screen" class="screen active">
         <div class="login-container">
-            <div class="login-header">
-                <div class="logo">🥤</div>
-                <h1>Beverage Dashboard</h1>
-                <p>Sistema de Administración de Refrescos</p>
+            <!-- Login Form -->
+            <div id="login-section" class="login-section">
+                <div class="login-header">
+                    <div class="logo">R</div>
+                    <h1>DB Refresh Manager</h1>
+                    <p>Sistema de Administracion de Bases de Datos</p>
+                </div>
+                <form id="login-form" class="login-form">
+                    <div class="form-group">
+                        <label for="login-username">Usuario</label>
+                        <input type="text" id="login-username" placeholder="Ingrese su usuario" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="login-password">Contrasena</label>
+                        <input type="password" id="login-password" placeholder="Ingrese su contrasena" required>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="login-btn">
+                        <span class="btn-text">Iniciar Sesion</span>
+                        <span class="btn-loader hidden"></span>
+                    </button>
+                    <div id="login-error" class="error-message hidden"></div>
+                </form>
+                <div class="login-footer">
+                    <p>Usuario demo: <strong>admin</strong> / Contrasena: <strong>admin123</strong></p>
+                </div>
             </div>
-            <form id="login-form" class="login-form">
-                <div class="form-group">
-                    <label for="login-username">Usuario</label>
-                    <input type="text" id="login-username" placeholder="Ingrese su usuario" required>
+
+            <!-- 2FA Verification -->
+            <div id="twofa-section" class="twofa-section">
+                <div class="login-header">
+                    <div class="logo">R</div>
+                    <h1>Verificacion 2FA</h1>
+                    <p>Ingrese el codigo enviado a su correo</p>
                 </div>
-                <div class="form-group">
-                    <label for="login-password">Contraseña</label>
-                    <input type="password" id="login-password" placeholder="Ingrese su contraseña" required>
+
+                <div class="email-sent-info">
+                    <div class="icon">&#9993;</div>
+                    <p>Hemos enviado un codigo de verificacion a</p>
+                    <p class="email" id="twofa-email">usuario@ejemplo.com</p>
                 </div>
-                <button type="submit" class="btn btn-primary btn-block">
-                    <span class="btn-text">Iniciar Sesión</span>
-                    <span class="btn-loader hidden"></span>
-                </button>
-                <div id="login-error" class="error-message hidden"></div>
-            </form>
-            <div class="login-footer">
-                <p>Usuario demo: <strong>admin</strong> / Contraseña: <strong>admin123</strong></p>
+
+                <form id="twofa-form" class="login-form">
+                    <div class="otp-input-group">
+                        <input type="text" class="otp-input" maxlength="1" data-index="0" autocomplete="off">
+                        <input type="text" class="otp-input" maxlength="1" data-index="1" autocomplete="off">
+                        <input type="text" class="otp-input" maxlength="1" data-index="2" autocomplete="off">
+                        <input type="text" class="otp-input" maxlength="1" data-index="3" autocomplete="off">
+                        <input type="text" class="otp-input" maxlength="1" data-index="4" autocomplete="off">
+                        <input type="text" class="otp-input" maxlength="1" data-index="5" autocomplete="off">
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="verify-btn">
+                        <span class="btn-text">Verificar Codigo</span>
+                        <span class="btn-loader hidden"></span>
+                    </button>
+                    <div id="twofa-error" class="error-message hidden"></div>
+                </form>
+
+                <div class="resend-code">
+                    <span class="countdown" id="countdown">Reenviar codigo en <strong>60s</strong></span>
+                    <a href="#" class="resend-link hidden" id="resend-link">Reenviar codigo</a>
+                </div>
+
+                <div style="margin-top: 20px; text-align: center;">
+                    <a href="#" class="resend-link" id="back-to-login">Volver al login</a>
+                </div>
             </div>
         </div>
     </div>
@@ -43,25 +86,41 @@
         <!-- Sidebar -->
         <aside class="sidebar">
             <div class="sidebar-header">
-                <div class="logo-small">🥤</div>
-                <span class="brand-name">Beverage</span>
+                <div class="logo-small">R</div>
+                <div>
+                    <span class="brand-name">DB Refresh</span>
+                    <span class="brand-subtitle">Manager v2.0</span>
+                </div>
             </div>
             <nav class="sidebar-nav">
+                <div class="nav-section-title">Principal</div>
                 <a href="#" class="nav-item active" data-section="overview">
-                    <span class="nav-icon">📊</span>
-                    <span class="nav-text">Resumen</span>
+                    <span class="nav-icon">&#128200;</span>
+                    <span class="nav-text">Dashboard</span>
                 </a>
-                <a href="#" class="nav-item" data-section="beverages">
-                    <span class="nav-icon">🍹</span>
-                    <span class="nav-text">Refrescos</span>
+                <a href="#" class="nav-item" data-section="databases">
+                    <span class="nav-icon">&#128451;</span>
+                    <span class="nav-text">Bases de Datos</span>
+                </a>
+
+                <div class="nav-section-title">Operaciones</div>
+                <a href="#" class="nav-item" data-section="refresh">
+                    <span class="nav-icon">&#128260;</span>
+                    <span class="nav-text">Refresh Standby</span>
                 </a>
                 <a href="#" class="nav-item" data-section="actions">
-                    <span class="nav-icon">⚡</span>
+                    <span class="nav-icon">&#9889;</span>
                     <span class="nav-text">Acciones</span>
                 </a>
+
+                <div class="nav-section-title">Sistema</div>
                 <a href="#" class="nav-item" data-section="logs">
-                    <span class="nav-icon">📋</span>
+                    <span class="nav-icon">&#128203;</span>
                     <span class="nav-text">Historial</span>
+                </a>
+                <a href="#" class="nav-item" data-section="settings">
+                    <span class="nav-icon">&#9881;</span>
+                    <span class="nav-text">Configuracion</span>
                 </a>
             </nav>
             <div class="sidebar-footer">
@@ -77,15 +136,15 @@
             <!-- Header -->
             <header class="main-header">
                 <div class="header-left">
-                    <button class="menu-toggle" id="menu-toggle">☰</button>
-                    <h2 id="section-title">Resumen</h2>
+                    <button class="menu-toggle" id="menu-toggle">&#9776;</button>
+                    <h2 id="section-title">Dashboard</h2>
                 </div>
                 <div class="header-right">
                     <div class="user-info">
                         <span class="user-name" id="user-display"></span>
                         <span class="user-role" id="user-role"></span>
                     </div>
-                    <button class="btn btn-outline" id="logout-btn">Cerrar Sesión</button>
+                    <button class="btn btn-outline" id="logout-btn">Cerrar Sesion</button>
                 </div>
             </header>
 
@@ -93,33 +152,36 @@
             <div class="content-wrapper">
                 <!-- Overview Section -->
                 <section id="overview-section" class="content-section active">
+                    <h1 class="section-title">Panel de Control</h1>
+                    <p class="section-subtitle">Resumen del estado de las bases de datos y operaciones recientes</p>
+
                     <div class="stats-grid">
-                        <div class="stat-card">
-                            <div class="stat-icon">📦</div>
+                        <div class="stat-card primary">
+                            <div class="stat-icon">&#128451;</div>
                             <div class="stat-info">
-                                <span class="stat-value" id="stat-total-products">0</span>
-                                <span class="stat-label">Total Productos</span>
+                                <span class="stat-value" id="stat-total-dbs">0</span>
+                                <span class="stat-label">Bases de Datos</span>
                             </div>
                         </div>
-                        <div class="stat-card">
-                            <div class="stat-icon">🏷️</div>
+                        <div class="stat-card success">
+                            <div class="stat-icon">&#10004;</div>
                             <div class="stat-info">
-                                <span class="stat-value" id="stat-total-stock">0</span>
-                                <span class="stat-label">Stock Total</span>
-                            </div>
-                        </div>
-                        <div class="stat-card">
-                            <div class="stat-icon">💰</div>
-                            <div class="stat-info">
-                                <span class="stat-value" id="stat-inventory-value">$0</span>
-                                <span class="stat-label">Valor Inventario</span>
+                                <span class="stat-value" id="stat-active">0</span>
+                                <span class="stat-label">Activas</span>
                             </div>
                         </div>
                         <div class="stat-card warning">
-                            <div class="stat-icon">⚠️</div>
+                            <div class="stat-icon">&#128260;</div>
                             <div class="stat-info">
-                                <span class="stat-value" id="stat-low-stock">0</span>
-                                <span class="stat-label">Stock Bajo</span>
+                                <span class="stat-value" id="stat-syncing">0</span>
+                                <span class="stat-label">Sincronizando</span>
+                            </div>
+                        </div>
+                        <div class="stat-card danger">
+                            <div class="stat-icon">&#9888;</div>
+                            <div class="stat-info">
+                                <span class="stat-value" id="stat-pending">0</span>
+                                <span class="stat-label">Pendientes</span>
                             </div>
                         </div>
                     </div>
@@ -127,10 +189,10 @@
                     <div class="charts-row">
                         <div class="card">
                             <div class="card-header">
-                                <h3>Distribución por Tipo</h3>
+                                <h3>Estado de Bases de Datos</h3>
                             </div>
                             <div class="card-body">
-                                <div id="type-distribution" class="distribution-chart"></div>
+                                <div id="db-status-list" class="activity-list"></div>
                             </div>
                         </div>
                         <div class="card">
@@ -144,77 +206,178 @@
                     </div>
                 </section>
 
-                <!-- Beverages Section -->
-                <section id="beverages-section" class="content-section">
-                    <div class="section-header">
-                        <div class="filters">
-                            <input type="text" id="search-beverages" class="search-input" placeholder="Buscar refrescos...">
-                            <select id="filter-type" class="filter-select">
-                                <option value="">Todos los tipos</option>
-                            </select>
-                            <select id="filter-brand" class="filter-select">
-                                <option value="">Todas las marcas</option>
-                            </select>
+                <!-- Databases Section -->
+                <section id="databases-section" class="content-section">
+                    <h1 class="section-title">Bases de Datos</h1>
+                    <p class="section-subtitle">Gestion y monitoreo de bases de datos standby</p>
+
+                    <div class="database-grid" id="database-grid">
+                        <!-- Database cards will be dynamically inserted here -->
+                    </div>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Listado Completo</h3>
+                            <button class="btn btn-primary btn-sm" id="add-db-btn">+ Agregar BD</button>
                         </div>
-                        <button class="btn btn-primary" id="add-beverage-btn">+ Agregar Refresco</button>
+                        <div class="card-body">
+                            <div class="table-container">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Nombre</th>
+                                            <th>Host</th>
+                                            <th>Tipo</th>
+                                            <th>Estado</th>
+                                            <th>Ultimo Refresh</th>
+                                            <th>Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="databases-table-body">
+                                        <!-- Dynamic content -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
-
-                    <div class="table-container">
-                        <table class="data-table">
-                            <thead>
-                                <tr>
-                                    <th>Nombre</th>
-                                    <th>Marca</th>
-                                    <th>Tipo</th>
-                                    <th>Precio</th>
-                                    <th>Stock</th>
-                                    <th>Estado</th>
-                                    <th>Acciones</th>
-                                </tr>
-                            </thead>
-                            <tbody id="beverages-table-body">
-                                <!-- Dynamic content -->
-                            </tbody>
-                        </table>
-                    </div>
-
-                    <div class="pagination" id="beverages-pagination"></div>
                 </section>
 
-                <!-- Actions Section -->
-                <section id="actions-section" class="content-section">
+                <!-- Refresh Standby Section -->
+                <section id="refresh-section" class="content-section">
+                    <h1 class="section-title">Refresh de Base de Datos Standby</h1>
+                    <p class="section-subtitle">Ejecute el proceso de refresh para sincronizar las bases de datos standby</p>
+
+                    <div class="refresh-config">
+                        <div class="refresh-config-header">
+                            <h3>&#9881; Configuracion del Refresh</h3>
+                            <span class="badge badge-info">Requiere 2FA</span>
+                        </div>
+                        <div class="config-form">
+                            <div class="config-group">
+                                <label for="select-database">Base de Datos</label>
+                                <select id="select-database">
+                                    <option value="">Seleccione una base de datos</option>
+                                </select>
+                            </div>
+                            <div class="config-group">
+                                <label for="refresh-type">Tipo de Refresh</label>
+                                <select id="refresh-type">
+                                    <option value="full">Full Refresh (Snapshot completo)</option>
+                                    <option value="incremental">Incremental (Solo cambios)</option>
+                                    <option value="point-in-time">Point-in-Time Recovery</option>
+                                </select>
+                            </div>
+                            <div class="config-group">
+                                <label for="target-scn">SCN Objetivo (opcional)</label>
+                                <input type="text" id="target-scn" placeholder="Dejar vacio para ultimo disponible">
+                            </div>
+                            <div class="config-group">
+                                <label for="notify-email">Email de Notificacion</label>
+                                <input type="email" id="notify-email" placeholder="admin@empresa.com">
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="actions-grid">
-                        <div class="action-card" data-action="sync_inventory">
-                            <div class="action-icon">🔄</div>
-                            <h3>Sincronizar Inventario</h3>
-                            <p>Sincroniza el inventario con el sistema de almacén</p>
-                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        <div class="action-card requires-2fa" data-action="start_refresh">
+                            <div class="action-icon">&#128260;</div>
+                            <h3>Iniciar Refresh</h3>
+                            <p>Ejecuta el proceso completo de refresh: Snapshot &rarr; Standby &rarr; Sync &rarr; Snapshot</p>
+                            <button class="btn btn-primary action-btn" id="start-refresh-btn">Iniciar Proceso</button>
                         </div>
-                        <div class="action-card" data-action="backup_database">
-                            <div class="action-icon">💾</div>
-                            <h3>Backup Base de Datos</h3>
-                            <p>Crea una copia de seguridad de la base de datos</p>
-                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        <div class="action-card" data-action="check_status">
+                            <div class="action-icon">&#128269;</div>
+                            <h3>Verificar Estado</h3>
+                            <p>Consulta el estado actual de la base de datos y el ultimo punto de sincronizacion</p>
+                            <button class="btn btn-outline action-btn">Verificar</button>
                         </div>
-                        <div class="action-card" data-action="export_report">
-                            <div class="action-icon">📊</div>
-                            <h3>Exportar Reporte</h3>
-                            <p>Genera un reporte del inventario actual</p>
-                            <button class="btn btn-primary action-btn">Ejecutar</button>
-                        </div>
-                        <div class="action-card" data-action="system_check">
-                            <div class="action-icon">🔍</div>
-                            <h3>Verificación del Sistema</h3>
-                            <p>Ejecuta una verificación de salud del sistema</p>
-                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        <div class="action-card" data-action="view_logs">
+                            <div class="action-icon">&#128203;</div>
+                            <h3>Ver Logs</h3>
+                            <p>Visualiza los logs del proceso de refresh en tiempo real</p>
+                            <button class="btn btn-outline action-btn">Ver Logs</button>
                         </div>
                     </div>
 
                     <!-- Progress Monitor -->
+                    <div class="card" id="refresh-progress-card" style="display: none;">
+                        <div class="card-header">
+                            <h3>Progreso del Refresh</h3>
+                            <span class="action-status running" id="refresh-status">En progreso</span>
+                        </div>
+                        <div class="card-body">
+                            <div class="progress-container">
+                                <div class="progress-bar">
+                                    <div class="progress-fill" id="refresh-progress-bar"></div>
+                                </div>
+                                <span class="progress-text" id="refresh-progress-text">0%</span>
+                            </div>
+                            <p class="progress-message" id="refresh-progress-message">Iniciando proceso...</p>
+
+                            <div class="terminal" id="refresh-terminal">
+                                <div class="terminal-header">
+                                    <span class="terminal-dot red"></span>
+                                    <span class="terminal-dot yellow"></span>
+                                    <span class="terminal-dot green"></span>
+                                    <span class="terminal-title">refresh_standby.sh</span>
+                                </div>
+                                <div class="terminal-body" id="terminal-output">
+                                    <!-- Terminal output will be inserted here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Actions Section -->
+                <section id="actions-section" class="content-section">
+                    <h1 class="section-title">Acciones del Sistema</h1>
+                    <p class="section-subtitle">Operaciones administrativas y de mantenimiento</p>
+
+                    <div class="actions-grid">
+                        <div class="action-card requires-2fa" data-action="backup_database">
+                            <div class="action-icon">&#128190;</div>
+                            <h3>Backup de Base de Datos</h3>
+                            <p>Crea una copia de seguridad completa de la base de datos seleccionada</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card requires-2fa" data-action="restore_snapshot">
+                            <div class="action-icon">&#128257;</div>
+                            <h3>Restaurar Snapshot</h3>
+                            <p>Restaura la base de datos a un punto de snapshot anterior</p>
+                            <button class="btn btn-primary action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="sync_inventory">
+                            <div class="action-icon">&#128260;</div>
+                            <h3>Sincronizar Metadatos</h3>
+                            <p>Actualiza los metadatos y estadisticas de las bases de datos</p>
+                            <button class="btn btn-outline action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="system_check">
+                            <div class="action-icon">&#128269;</div>
+                            <h3>Verificacion del Sistema</h3>
+                            <p>Ejecuta una verificacion de salud del sistema completo</p>
+                            <button class="btn btn-outline action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card" data-action="export_report">
+                            <div class="action-icon">&#128200;</div>
+                            <h3>Exportar Reporte</h3>
+                            <p>Genera un reporte detallado del estado de las bases de datos</p>
+                            <button class="btn btn-outline action-btn">Ejecutar</button>
+                        </div>
+                        <div class="action-card requires-2fa" data-action="emergency_stop">
+                            <div class="action-icon">&#9888;</div>
+                            <h3>Parada de Emergencia</h3>
+                            <p>Detiene todos los procesos de refresh activos inmediatamente</p>
+                            <button class="btn btn-danger action-btn">Ejecutar</button>
+                        </div>
+                    </div>
+
+                    <!-- Action Progress Monitor -->
                     <div class="card" id="action-progress-card" style="display: none;">
                         <div class="card-header">
-                            <h3>Progreso de Acción</h3>
-                            <span class="action-status" id="current-action-status">En progreso</span>
+                            <h3>Progreso de Accion</h3>
+                            <span class="action-status running" id="current-action-status">En progreso</span>
                         </div>
                         <div class="card-body">
                             <div class="progress-container">
@@ -230,19 +393,139 @@
 
                 <!-- Logs Section -->
                 <section id="logs-section" class="content-section">
+                    <h1 class="section-title">Historial de Operaciones</h1>
+                    <p class="section-subtitle">Registro de todas las operaciones ejecutadas en el sistema</p>
+
                     <div class="section-header">
-                        <h3>Historial de Acciones</h3>
-                        <button class="btn btn-outline" id="refresh-logs-btn">🔄 Actualizar</button>
+                        <div class="filters">
+                            <select id="filter-log-type" class="filter-select">
+                                <option value="">Todos los tipos</option>
+                                <option value="refresh">Refresh</option>
+                                <option value="backup">Backup</option>
+                                <option value="restore">Restauracion</option>
+                                <option value="sync">Sincronizacion</option>
+                            </select>
+                            <select id="filter-log-status" class="filter-select">
+                                <option value="">Todos los estados</option>
+                                <option value="completed">Completado</option>
+                                <option value="failed">Fallido</option>
+                                <option value="running">En progreso</option>
+                            </select>
+                        </div>
+                        <button class="btn btn-outline" id="refresh-logs-btn">&#128260; Actualizar</button>
                     </div>
                     <div class="logs-container" id="logs-container">
                         <!-- Dynamic content -->
+                    </div>
+                </section>
+
+                <!-- Settings Section -->
+                <section id="settings-section" class="content-section">
+                    <h1 class="section-title">Configuracion</h1>
+                    <p class="section-subtitle">Configuracion general del sistema y preferencias</p>
+
+                    <div class="card">
+                        <div class="card-header">
+                            <h3>Configuracion de Email (SMTP)</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="config-form">
+                                <div class="config-group">
+                                    <label for="smtp-host">Servidor SMTP</label>
+                                    <input type="text" id="smtp-host" placeholder="smtp.empresa.com">
+                                </div>
+                                <div class="config-group">
+                                    <label for="smtp-port">Puerto</label>
+                                    <input type="number" id="smtp-port" placeholder="587">
+                                </div>
+                                <div class="config-group">
+                                    <label for="smtp-user">Usuario</label>
+                                    <input type="text" id="smtp-user" placeholder="usuario@empresa.com">
+                                </div>
+                                <div class="config-group">
+                                    <label for="smtp-pass">Contrasena</label>
+                                    <input type="password" id="smtp-pass" placeholder="********">
+                                </div>
+                            </div>
+                            <div style="margin-top: 20px;">
+                                <button class="btn btn-primary" id="save-smtp-btn">Guardar Configuracion</button>
+                                <button class="btn btn-outline" id="test-smtp-btn">Probar Conexion</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card" style="margin-top: 24px;">
+                        <div class="card-header">
+                            <h3>Seguridad - 2FA</h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="config-form">
+                                <div class="config-group">
+                                    <label for="twofa-expiry">Expiracion del codigo 2FA (segundos)</label>
+                                    <input type="number" id="twofa-expiry" value="300" min="60" max="600">
+                                </div>
+                                <div class="config-group">
+                                    <label for="twofa-length">Longitud del codigo</label>
+                                    <select id="twofa-length">
+                                        <option value="4">4 digitos</option>
+                                        <option value="6" selected>6 digitos</option>
+                                        <option value="8">8 digitos</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div style="margin-top: 20px;">
+                                <button class="btn btn-primary" id="save-2fa-btn">Guardar Configuracion</button>
+                            </div>
+                        </div>
                     </div>
                 </section>
             </div>
         </main>
     </div>
 
-    <!-- Modal -->
+    <!-- 2FA Confirmation Modal -->
+    <div id="twofa-modal" class="modal-overlay hidden">
+        <div class="modal">
+            <div class="modal-header">
+                <h3>Verificacion de Seguridad</h3>
+                <button class="modal-close" id="twofa-modal-close">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="twofa-confirm">
+                    <div class="icon">&#128274;</div>
+                    <h4>Autenticacion de Dos Factores</h4>
+                    <p>Esta operacion requiere verificacion adicional. Se enviara un codigo a su correo electronico.</p>
+
+                    <div class="warning-box">
+                        <p><strong>Accion solicitada:</strong> <span id="twofa-action-name">Refresh de Base de Datos</span></p>
+                    </div>
+
+                    <div id="twofa-modal-input" class="hidden">
+                        <div class="email-sent-info">
+                            <div class="icon">&#9993;</div>
+                            <p>Codigo enviado a <span class="email" id="twofa-modal-email"></span></p>
+                        </div>
+                        <div class="otp-input-group" id="modal-otp-group">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="0" autocomplete="off">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="1" autocomplete="off">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="2" autocomplete="off">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="3" autocomplete="off">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="4" autocomplete="off">
+                            <input type="text" class="otp-input modal-otp" maxlength="1" data-index="5" autocomplete="off">
+                        </div>
+                        <div id="twofa-modal-error" class="error-message hidden"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-outline" id="twofa-cancel-btn">Cancelar</button>
+                <button class="btn btn-primary" id="twofa-send-btn">Enviar Codigo</button>
+                <button class="btn btn-primary hidden" id="twofa-verify-modal-btn">Verificar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- General Modal -->
     <div id="modal-overlay" class="modal-overlay hidden">
         <div class="modal" id="modal">
             <div class="modal-header">

@@ -6,7 +6,6 @@ const WebSocket = require('ws');
 const path = require('path');
 
 const authRoutes = require('./routes/auth.routes');
-const beverageRoutes = require('./routes/beverage.routes');
 const actionRoutes = require('./routes/action.routes');
 const { authenticateToken } = require('./middleware/auth.middleware');
 const { initDatabase } = require('./database/init');
@@ -38,7 +37,6 @@ app.use((req, res, next) => {
 
 // Routes
 app.use('/api/auth', authRoutes);
-app.use('/api/beverages', authenticateToken, beverageRoutes);
 app.use('/api/actions', authenticateToken, actionRoutes);
 
 // Health check
@@ -70,11 +68,12 @@ initDatabase()
     server.listen(PORT, () => {
       console.log(`
 ╔════════════════════════════════════════════════════════════╗
-║         🥤 Beverage Dashboard Backend Server 🥤            ║
+║      DB Refresh Manager - Backend Server                   ║
 ╠════════════════════════════════════════════════════════════╣
-║  Server running on: http://localhost:${PORT}                  ║
-║  WebSocket endpoint: ws://localhost:${PORT}/ws                ║
-║  Environment: ${process.env.NODE_ENV || 'development'}                            ║
+║  Server: http://localhost:${PORT}                             ║
+║  WebSocket: ws://localhost:${PORT}/ws                         ║
+║  Environment: ${(process.env.NODE_ENV || 'development').padEnd(20)}                ║
+║  2FA: Enabled                                              ║
 ╚════════════════════════════════════════════════════════════╝
       `);
     });

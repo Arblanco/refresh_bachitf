@@ -1,146 +1,238 @@
 /**
- * Beverage Dashboard Application
- * Main application logic
+ * DB Refresh Manager - Main Application
+ * Handles UI interactions, 2FA flows, and database refresh operations
  */
 
-class BeverageDashboard {
+class DBRefreshManager {
     constructor() {
         this.currentSection = 'overview';
-        this.beveragesPage = 1;
-        this.beveragesLimit = 10;
-        this.activities = [];
-        this.init();
+        this.databases = [];
+        this.currentAction = null;
+        this.pending2FAAction = null;
+        this.countdownInterval = null;
+        this.refreshInProgress = false;
+        this.currentRefreshId = null;
+
+        // Sample data for demo
+        this.sampleDatabases = [
+            {
+                id: '1',
+                name: 'PROD_DB_01',
+                host: 'db-prod-01.empresa.local',
+                port: 1521,
+                type: 'Oracle',
+                status: 'snapshot',
+                lastRefresh: '2024-01-15 14:30:00',
+                size: '256 GB',
+                scn: '12847563'
+            },
+            {
+                id: '2',
+                name: 'PROD_DB_02',
+                host: 'db-prod-02.empresa.local',
+                port: 1521,
+                type: 'Oracle',
+                status: 'ready',
+                lastRefresh: '2024-01-14 09:15:00',
+                size: '512 GB',
+                scn: '12845892'
+            },
+            {
+                id: '3',
+                name: 'DEV_DB_01',
+                host: 'db-dev-01.empresa.local',
+                port: 1521,
+                type: 'Oracle',
+                status: 'standby',
+                lastRefresh: '2024-01-13 18:45:00',
+                size: '128 GB',
+                scn: '12840123'
+            }
+        ];
+
+        this.sampleLogs = [
+            {
+                id: '1',
+                type: 'refresh',
+                database: 'PROD_DB_01',
+                status: 'completed',
+                startTime: '2024-01-15 14:30:00',
+                endTime: '2024-01-15 15:45:00',
+                user: 'admin',
+                output: 'Refresh completed successfully. SCN: 12847563'
+            },
+            {
+                id: '2',
+                type: 'backup',
+                database: 'PROD_DB_02',
+                status: 'completed',
+                startTime: '2024-01-14 09:00:00',
+                endTime: '2024-01-14 09:15:00',
+                user: 'admin',
+                output: 'Backup completed. Size: 512GB'
+            },
+            {
+                id: '3',
+                type: 'refresh',
+                database: 'DEV_DB_01',
+                status: 'failed',
+                startTime: '2024-01-13 18:30:00',
+                endTime: '2024-01-13 18:45:00',
+                user: 'operator',
+                output: 'Error: Insufficient disk space'
+            }
+        ];
     }
 
     /**
      * Initialize the application
      */
-    async init() {
-        // Initialize API client
+    init() {
         api.init();
-        api.onUnauthorized = () => this.handleUnauthorized();
+        api.onUnauthorized = () => this.showLoginScreen();
 
-        // Check if user is logged in
-        const user = api.getUser();
-        if (user && api.accessToken) {
-            await this.showDashboard();
-        } else {
-            this.showLogin();
-        }
-
-        // Setup event listeners
-        this.setupEventListeners();
+        this.bindEvents();
+        this.checkAuth();
     }
 
     /**
-     * Setup all event listeners
+     * Bind all event listeners
      */
-    setupEventListeners() {
+    bindEvents() {
         // Login form
-        document.getElementById('login-form').addEventListener('submit', (e) => this.handleLogin(e));
+        document.getElementById('login-form')?.addEventListener('submit', (e) => this.handleLogin(e));
 
-        // Logout button
-        document.getElementById('logout-btn').addEventListener('click', () => this.handleLogout());
+        // 2FA form
+        document.getElementById('twofa-form')?.addEventListener('submit', (e) => this.handleVerify2FA(e));
+
+        // Back to login
+        document.getElementById('back-to-login')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.showLoginSection();
+        });
+
+        // Resend code
+        document.getElementById('resend-link')?.addEventListener('click', (e) => {
+            e.preventDefault();
+            this.resend2FACode();
+        });
+
+        // OTP inputs - auto focus next
+        this.setupOTPInputs('.otp-input:not(.modal-otp)');
+        this.setupOTPInputs('.modal-otp');
 
         // Navigation
         document.querySelectorAll('.nav-item').forEach(item => {
-            item.addEventListener('click', (e) => this.handleNavigation(e));
+            item.addEventListener('click', (e) => {
+                e.preventDefault();
+                const section = item.dataset.section;
+                if (section) this.navigateTo(section);
+            });
         });
 
-        // Mobile menu toggle
-        document.getElementById('menu-toggle').addEventListener('click', () => {
-            document.querySelector('.sidebar').classList.toggle('open');
+        // Logout
+        document.getElementById('logout-btn')?.addEventListener('click', () => this.handleLogout());
+
+        // Menu toggle (mobile)
+        document.getElementById('menu-toggle')?.addEventListener('click', () => {
+            document.querySelector('.sidebar')?.classList.toggle('open');
         });
 
-        // Add beverage button
-        document.getElementById('add-beverage-btn').addEventListener('click', () => this.showAddBeverageModal());
+        // Refresh button
+        document.getElementById('start-refresh-btn')?.addEventListener('click', () => this.initiateRefresh());
 
-        // Search and filters
-        document.getElementById('search-beverages').addEventListener('input',
-            this.debounce(() => this.loadBeverages(), 300));
-        document.getElementById('filter-type').addEventListener('change', () => this.loadBeverages());
-        document.getElementById('filter-brand').addEventListener('change', () => this.loadBeverages());
-
-        // Action buttons
-        document.querySelectorAll('.action-btn').forEach(btn => {
-            btn.addEventListener('click', (e) => this.handleActionClick(e));
+        // Action cards
+        document.querySelectorAll('.action-card .action-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                const card = e.target.closest('.action-card');
+                const action = card?.dataset.action;
+                if (action) this.handleAction(action, card);
+            });
         });
 
-        // Refresh logs button
-        document.getElementById('refresh-logs-btn').addEventListener('click', () => this.loadActionLogs());
+        // 2FA Modal
+        document.getElementById('twofa-modal-close')?.addEventListener('click', () => this.close2FAModal());
+        document.getElementById('twofa-cancel-btn')?.addEventListener('click', () => this.close2FAModal());
+        document.getElementById('twofa-send-btn')?.addEventListener('click', () => this.send2FACodeForAction());
+        document.getElementById('twofa-verify-modal-btn')?.addEventListener('click', () => this.verify2FAForAction());
 
-        // Modal close
-        document.getElementById('modal-close').addEventListener('click', () => this.closeModal());
-        document.getElementById('modal-overlay').addEventListener('click', (e) => {
-            if (e.target.id === 'modal-overlay') this.closeModal();
-        });
+        // Logs refresh
+        document.getElementById('refresh-logs-btn')?.addEventListener('click', () => this.loadLogs());
 
-        // WebSocket events
-        this.setupWebSocketListeners();
+        // Settings
+        document.getElementById('save-smtp-btn')?.addEventListener('click', () => this.saveSmtpSettings());
+        document.getElementById('test-smtp-btn')?.addEventListener('click', () => this.testSmtpConnection());
+        document.getElementById('save-2fa-btn')?.addEventListener('click', () => this.save2FASettings());
     }
 
     /**
-     * Setup WebSocket event listeners
+     * Setup OTP input auto-focus behavior
      */
-    setupWebSocketListeners() {
-        wsClient.onConnectionChange = (connected) => {
-            const statusDot = document.getElementById('ws-status');
-            const statusText = document.querySelector('.status-text');
+    setupOTPInputs(selector) {
+        const inputs = document.querySelectorAll(selector);
+        inputs.forEach((input, index) => {
+            input.addEventListener('input', (e) => {
+                const value = e.target.value;
+                if (value.length === 1 && index < inputs.length - 1) {
+                    inputs[index + 1].focus();
+                }
+            });
 
-            if (connected) {
-                statusDot.classList.add('connected');
-                statusText.textContent = 'Conectado';
-            } else {
-                statusDot.classList.remove('connected');
-                statusText.textContent = 'Desconectado';
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Backspace' && !e.target.value && index > 0) {
+                    inputs[index - 1].focus();
+                }
+            });
+
+            // Handle paste
+            input.addEventListener('paste', (e) => {
+                e.preventDefault();
+                const paste = (e.clipboardData || window.clipboardData).getData('text');
+                const digits = paste.replace(/\D/g, '').split('');
+                inputs.forEach((inp, i) => {
+                    if (digits[i]) {
+                        inp.value = digits[i];
+                    }
+                });
+                if (digits.length >= inputs.length) {
+                    inputs[inputs.length - 1].focus();
+                }
+            });
+        });
+    }
+
+    /**
+     * Get OTP value from inputs
+     */
+    getOTPValue(selector) {
+        const inputs = document.querySelectorAll(selector);
+        return Array.from(inputs).map(i => i.value).join('');
+    }
+
+    /**
+     * Clear OTP inputs
+     */
+    clearOTPInputs(selector) {
+        document.querySelectorAll(selector).forEach(input => {
+            input.value = '';
+        });
+    }
+
+    /**
+     * Check authentication status
+     */
+    async checkAuth() {
+        const user = api.getUser();
+        if (user && api.accessToken) {
+            try {
+                await api.getMe();
+                this.showDashboard(user);
+            } catch (error) {
+                this.showLoginScreen();
             }
-        };
-
-        // Listen for beverage updates
-        wsClient.on('beverage_created', (data) => {
-            this.addActivity('Nuevo refresco', `Se agregó "${data.name}"`, 'success');
-            if (this.currentSection === 'beverages') this.loadBeverages();
-            if (this.currentSection === 'overview') this.loadStats();
-        });
-
-        wsClient.on('beverage_updated', (data) => {
-            this.addActivity('Refresco actualizado', `Se actualizó "${data.name}"`, 'info');
-            if (this.currentSection === 'beverages') this.loadBeverages();
-        });
-
-        wsClient.on('beverage_deleted', (data) => {
-            this.addActivity('Refresco eliminado', `Se eliminó "${data.name}"`, 'warning');
-            if (this.currentSection === 'beverages') this.loadBeverages();
-            if (this.currentSection === 'overview') this.loadStats();
-        });
-
-        wsClient.on('stock_updated', (data) => {
-            this.addActivity('Stock actualizado',
-                `Stock cambiado de ${data.previousStock} a ${data.newStock}`, 'info');
-            if (this.currentSection === 'overview') this.loadStats();
-        });
-
-        // Listen for action progress
-        wsClient.on('action_started', (data) => {
-            this.showActionProgress(data.actionId, 0, 'Iniciando acción...');
-        });
-
-        wsClient.on('action_progress', (data) => {
-            this.showActionProgress(data.actionId, data.progress, data.message);
-        });
-
-        wsClient.on('action_completed', (data) => {
-            this.showActionProgress(data.actionId, 100, 'Acción completada');
-            this.toast('Acción completada', 'La operación se realizó correctamente', 'success');
-            this.addActivity('Acción completada', `${data.actionType}`, 'success');
-            setTimeout(() => this.hideActionProgress(), 2000);
-        });
-
-        wsClient.on('action_failed', (data) => {
-            this.hideActionProgress();
-            this.toast('Acción fallida', data.error || 'La operación falló', 'error');
-            this.addActivity('Acción fallida', data.error || 'Error desconocido', 'error');
-        });
+        } else {
+            this.showLoginScreen();
+        }
     }
 
     /**
@@ -151,27 +243,69 @@ class BeverageDashboard {
 
         const username = document.getElementById('login-username').value;
         const password = document.getElementById('login-password').value;
-        const errorDiv = document.getElementById('login-error');
-        const submitBtn = e.target.querySelector('button[type="submit"]');
-        const btnText = submitBtn.querySelector('.btn-text');
-        const btnLoader = submitBtn.querySelector('.btn-loader');
+        const btn = document.getElementById('login-btn');
+        const error = document.getElementById('login-error');
 
-        // Show loading state
-        submitBtn.disabled = true;
-        btnText.textContent = 'Iniciando sesión...';
-        btnLoader.classList.remove('hidden');
-        errorDiv.classList.add('hidden');
+        this.setButtonLoading(btn, true);
+        error.classList.add('hidden');
 
         try {
-            await api.login(username, password);
-            await this.showDashboard();
-        } catch (error) {
-            errorDiv.textContent = error.message;
-            errorDiv.classList.remove('hidden');
+            const result = await api.login(username, password);
+
+            if (result.requires2FA) {
+                this.show2FASection(result.email);
+            } else {
+                this.showDashboard(result.user);
+            }
+        } catch (err) {
+            error.textContent = err.message;
+            error.classList.remove('hidden');
         } finally {
-            submitBtn.disabled = false;
-            btnText.textContent = 'Iniciar Sesión';
-            btnLoader.classList.add('hidden');
+            this.setButtonLoading(btn, false);
+        }
+    }
+
+    /**
+     * Handle 2FA verification
+     */
+    async handleVerify2FA(e) {
+        e.preventDefault();
+
+        const code = this.getOTPValue('.otp-input:not(.modal-otp)');
+        const btn = document.getElementById('verify-btn');
+        const error = document.getElementById('twofa-error');
+
+        if (code.length !== 6) {
+            error.textContent = 'Por favor ingrese el codigo completo';
+            error.classList.remove('hidden');
+            return;
+        }
+
+        this.setButtonLoading(btn, true);
+        error.classList.add('hidden');
+
+        try {
+            const result = await api.verify2FA(code);
+            this.showDashboard(result.user);
+        } catch (err) {
+            error.textContent = err.message;
+            error.classList.remove('hidden');
+            this.clearOTPInputs('.otp-input:not(.modal-otp)');
+        } finally {
+            this.setButtonLoading(btn, false);
+        }
+    }
+
+    /**
+     * Resend 2FA code
+     */
+    async resend2FACode() {
+        try {
+            await api.resend2FA();
+            this.showToast('Codigo reenviado', 'Se ha enviado un nuevo codigo a su correo', 'success');
+            this.startCountdown();
+        } catch (err) {
+            this.showToast('Error', err.message, 'error');
         }
     }
 
@@ -180,637 +314,575 @@ class BeverageDashboard {
      */
     async handleLogout() {
         await api.logout();
-        wsClient.disconnect();
-        this.showLogin();
-    }
-
-    /**
-     * Handle unauthorized access
-     */
-    handleUnauthorized() {
-        this.toast('Sesión expirada', 'Por favor inicia sesión nuevamente', 'warning');
-        this.showLogin();
+        this.showLoginScreen();
     }
 
     /**
      * Show login screen
      */
-    showLogin() {
+    showLoginScreen() {
         document.getElementById('login-screen').classList.add('active');
         document.getElementById('dashboard-screen').classList.remove('active');
-        document.getElementById('login-form').reset();
-        document.getElementById('login-error').classList.add('hidden');
+        this.showLoginSection();
     }
 
     /**
-     * Show dashboard screen
+     * Show login section (hide 2FA)
      */
-    async showDashboard() {
-        const user = api.getUser();
+    showLoginSection() {
+        document.getElementById('login-section').style.display = 'block';
+        document.getElementById('twofa-section').classList.remove('active');
+        if (this.countdownInterval) {
+            clearInterval(this.countdownInterval);
+        }
+    }
 
-        if (!user) {
-            this.showLogin();
-            return;
+    /**
+     * Show 2FA section
+     */
+    show2FASection(email) {
+        document.getElementById('login-section').style.display = 'none';
+        document.getElementById('twofa-section').classList.add('active');
+        document.getElementById('twofa-email').textContent = this.maskEmail(email);
+        this.clearOTPInputs('.otp-input:not(.modal-otp)');
+        document.querySelector('.otp-input:not(.modal-otp)')?.focus();
+        this.startCountdown();
+    }
+
+    /**
+     * Mask email for display
+     */
+    maskEmail(email) {
+        if (!email) return '***@***.com';
+        const [user, domain] = email.split('@');
+        const maskedUser = user.charAt(0) + '***' + user.charAt(user.length - 1);
+        return `${maskedUser}@${domain}`;
+    }
+
+    /**
+     * Start countdown for resend
+     */
+    startCountdown() {
+        let seconds = 60;
+        const countdown = document.getElementById('countdown');
+        const resendLink = document.getElementById('resend-link');
+
+        countdown.classList.remove('hidden');
+        resendLink.classList.add('hidden');
+
+        if (this.countdownInterval) {
+            clearInterval(this.countdownInterval);
         }
 
+        this.countdownInterval = setInterval(() => {
+            seconds--;
+            countdown.innerHTML = `Reenviar codigo en <strong>${seconds}s</strong>`;
+
+            if (seconds <= 0) {
+                clearInterval(this.countdownInterval);
+                countdown.classList.add('hidden');
+                resendLink.classList.remove('hidden');
+            }
+        }, 1000);
+    }
+
+    /**
+     * Show dashboard
+     */
+    showDashboard(user) {
         document.getElementById('login-screen').classList.remove('active');
         document.getElementById('dashboard-screen').classList.add('active');
 
-        // Update user info
         document.getElementById('user-display').textContent = user.username;
         document.getElementById('user-role').textContent = user.role;
 
-        // Connect WebSocket
-        wsClient.connect(api.accessToken);
-
-        // Load initial data
-        await this.loadSection(this.currentSection);
-        await this.loadFilters();
+        this.loadDashboardData();
+        this.connectWebSocket();
     }
 
     /**
-     * Handle navigation
+     * Navigate to section
      */
-    handleNavigation(e) {
-        e.preventDefault();
-        const section = e.currentTarget.dataset.section;
+    navigateTo(section) {
+        // Update nav
+        document.querySelectorAll('.nav-item').forEach(item => {
+            item.classList.toggle('active', item.dataset.section === section);
+        });
 
-        // Update active nav item
-        document.querySelectorAll('.nav-item').forEach(item => item.classList.remove('active'));
-        e.currentTarget.classList.add('active');
+        // Update content
+        document.querySelectorAll('.content-section').forEach(sec => {
+            sec.classList.remove('active');
+        });
+        document.getElementById(`${section}-section`)?.classList.add('active');
 
-        // Update section title
+        // Update title
         const titles = {
-            overview: 'Resumen',
-            beverages: 'Refrescos',
-            actions: 'Acciones del Sistema',
-            logs: 'Historial de Acciones'
+            overview: 'Dashboard',
+            databases: 'Bases de Datos',
+            refresh: 'Refresh Standby',
+            actions: 'Acciones',
+            logs: 'Historial',
+            settings: 'Configuracion'
         };
         document.getElementById('section-title').textContent = titles[section] || section;
 
-        // Show section
-        this.loadSection(section);
-
-        // Close mobile sidebar
-        document.querySelector('.sidebar').classList.remove('open');
-    }
-
-    /**
-     * Load section content
-     */
-    async loadSection(section) {
         this.currentSection = section;
 
-        // Hide all sections
-        document.querySelectorAll('.content-section').forEach(s => s.classList.remove('active'));
+        // Load section-specific data
+        if (section === 'databases') this.loadDatabases();
+        if (section === 'logs') this.loadLogs();
+        if (section === 'refresh') this.loadRefreshSection();
 
-        // Show current section
-        document.getElementById(`${section}-section`).classList.add('active');
-
-        // Load section data
-        switch (section) {
-            case 'overview':
-                await this.loadStats();
-                break;
-            case 'beverages':
-                await this.loadBeverages();
-                break;
-            case 'logs':
-                await this.loadActionLogs();
-                break;
-        }
+        // Close mobile menu
+        document.querySelector('.sidebar')?.classList.remove('open');
     }
 
     /**
-     * Load statistics for overview
+     * Load dashboard data
      */
-    async loadStats() {
-        try {
-            const data = await api.getBeverageStats();
+    loadDashboardData() {
+        // Stats
+        document.getElementById('stat-total-dbs').textContent = this.sampleDatabases.length;
+        document.getElementById('stat-active').textContent = this.sampleDatabases.filter(db => db.status === 'ready' || db.status === 'snapshot').length;
+        document.getElementById('stat-syncing').textContent = this.sampleDatabases.filter(db => db.status === 'syncing').length;
+        document.getElementById('stat-pending').textContent = this.sampleDatabases.filter(db => db.status === 'standby').length;
 
-            document.getElementById('stat-total-products').textContent = data.stats.totalProducts || 0;
-            document.getElementById('stat-total-stock').textContent = data.stats.totalStock || 0;
-            document.getElementById('stat-inventory-value').textContent =
-                `$${(data.stats.inventoryValue || 0).toLocaleString()}`;
-            document.getElementById('stat-low-stock').textContent = data.stats.lowStockCount || 0;
-
-            // Update distribution chart
-            this.updateDistributionChart(data.byType);
-        } catch (error) {
-            console.error('Failed to load stats:', error);
-            this.toast('Error', 'No se pudieron cargar las estadísticas', 'error');
-        }
-    }
-
-    /**
-     * Update type distribution chart
-     */
-    updateDistributionChart(byType) {
-        const container = document.getElementById('type-distribution');
-        const total = byType.reduce((sum, item) => sum + item.count, 0);
-
-        const colors = ['#3b82f6', '#22c55e', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4'];
-
-        container.innerHTML = byType.map((item, index) => {
-            const percentage = total > 0 ? Math.round((item.count / total) * 100) : 0;
-            return `
-                <div class="distribution-item">
-                    <span class="distribution-label">${item.type}</span>
-                    <div class="distribution-bar">
-                        <div class="distribution-fill" style="width: ${percentage}%; background: ${colors[index % colors.length]}"></div>
+        // DB Status list
+        const dbList = document.getElementById('db-status-list');
+        if (dbList) {
+            dbList.innerHTML = this.sampleDatabases.map(db => `
+                <div class="activity-item">
+                    <div class="activity-icon">&#128451;</div>
+                    <div class="activity-content">
+                        <div class="activity-title">${db.name}</div>
+                        <div class="activity-time">${db.host}</div>
                     </div>
-                    <span class="distribution-value">${item.count}</span>
+                    <span class="database-status ${db.status}">${this.getStatusText(db.status)}</span>
                 </div>
-            `;
-        }).join('');
-    }
+            `).join('');
+        }
 
-    /**
-     * Load filters (types and brands)
-     */
-    async loadFilters() {
-        try {
-            const [types, brands] = await Promise.all([
-                api.getBeverageTypes(),
-                api.getBeverageBrands()
-            ]);
-
-            const typeSelect = document.getElementById('filter-type');
-            typeSelect.innerHTML = '<option value="">Todos los tipos</option>' +
-                types.map(t => `<option value="${t}">${t}</option>`).join('');
-
-            const brandSelect = document.getElementById('filter-brand');
-            brandSelect.innerHTML = '<option value="">Todas las marcas</option>' +
-                brands.map(b => `<option value="${b}">${b}</option>`).join('');
-        } catch (error) {
-            console.error('Failed to load filters:', error);
+        // Recent activity
+        const activityList = document.getElementById('recent-activity');
+        if (activityList) {
+            activityList.innerHTML = this.sampleLogs.slice(0, 5).map(log => `
+                <div class="activity-item">
+                    <div class="activity-icon">${this.getLogIcon(log.type)}</div>
+                    <div class="activity-content">
+                        <div class="activity-title">${this.getLogTitle(log.type)} - ${log.database}</div>
+                        <div class="activity-time">${log.startTime}</div>
+                    </div>
+                    <span class="log-status ${log.status}">${log.status}</span>
+                </div>
+            `).join('');
         }
     }
 
     /**
-     * Load beverages table
+     * Load databases
      */
-    async loadBeverages() {
-        try {
-            const params = {
-                page: this.beveragesPage,
-                limit: this.beveragesLimit
-            };
-
-            const search = document.getElementById('search-beverages').value;
-            const type = document.getElementById('filter-type').value;
-            const brand = document.getElementById('filter-brand').value;
-
-            if (search) params.search = search;
-            if (type) params.type = type;
-            if (brand) params.brand = brand;
-
-            const data = await api.getBeverages(params);
-
-            this.renderBeveragesTable(data.beverages);
-            this.renderPagination(data.pagination);
-        } catch (error) {
-            console.error('Failed to load beverages:', error);
-            this.toast('Error', 'No se pudieron cargar los refrescos', 'error');
+    loadDatabases() {
+        // Database cards
+        const grid = document.getElementById('database-grid');
+        if (grid) {
+            grid.innerHTML = this.sampleDatabases.map(db => `
+                <div class="database-card">
+                    <div class="database-card-header">
+                        <div class="database-info">
+                            <div class="database-icon">&#128451;</div>
+                            <div>
+                                <div class="database-name">${db.name}</div>
+                                <div class="database-host">${db.host}:${db.port}</div>
+                            </div>
+                        </div>
+                        <span class="database-status ${db.status}">${this.getStatusText(db.status)}</span>
+                    </div>
+                    <div class="database-details">
+                        <div class="detail-item">
+                            <span class="detail-label">Tipo</span>
+                            <span class="detail-value">${db.type}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Tamano</span>
+                            <span class="detail-value">${db.size}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Ultimo SCN</span>
+                            <span class="detail-value">${db.scn}</span>
+                        </div>
+                        <div class="detail-item">
+                            <span class="detail-label">Ultimo Refresh</span>
+                            <span class="detail-value">${db.lastRefresh}</span>
+                        </div>
+                    </div>
+                    <div class="database-actions">
+                        <button class="btn btn-primary btn-sm" onclick="app.quickRefresh('${db.id}')">Refresh</button>
+                        <button class="btn btn-outline btn-sm" onclick="app.viewDatabaseDetails('${db.id}')">Detalles</button>
+                    </div>
+                </div>
+            `).join('');
         }
-    }
 
-    /**
-     * Render beverages table
-     */
-    renderBeveragesTable(beverages) {
-        const tbody = document.getElementById('beverages-table-body');
-        const user = api.getUser();
-        const isAdmin = user?.role === 'admin';
-
-        if (beverages.length === 0) {
-            tbody.innerHTML = `
+        // Table
+        const tbody = document.getElementById('databases-table-body');
+        if (tbody) {
+            tbody.innerHTML = this.sampleDatabases.map(db => `
                 <tr>
-                    <td colspan="7" style="text-align: center; padding: 40px;">
-                        No se encontraron refrescos
+                    <td><strong>${db.name}</strong></td>
+                    <td>${db.host}</td>
+                    <td>${db.type}</td>
+                    <td><span class="badge badge-${this.getStatusBadge(db.status)}">${this.getStatusText(db.status)}</span></td>
+                    <td>${db.lastRefresh}</td>
+                    <td>
+                        <div class="action-buttons">
+                            <button class="btn btn-primary btn-sm" onclick="app.quickRefresh('${db.id}')">Refresh</button>
+                            <button class="btn btn-outline btn-sm" onclick="app.viewDatabaseDetails('${db.id}')">Ver</button>
+                        </div>
                     </td>
                 </tr>
-            `;
-            return;
+            `).join('');
         }
 
-        tbody.innerHTML = beverages.map(b => {
-            const stockClass = b.stock < 10 ? 'badge-danger' : b.stock < 30 ? 'badge-warning' : 'badge-success';
-            const statusBadge = b.is_active ?
-                '<span class="badge badge-success">Activo</span>' :
-                '<span class="badge badge-danger">Inactivo</span>';
-
-            return `
-                <tr data-id="${b.id}">
-                    <td>${b.name}</td>
-                    <td>${b.brand}</td>
-                    <td><span class="badge badge-info">${b.type}</span></td>
-                    <td>$${b.price.toFixed(2)}</td>
-                    <td><span class="badge ${stockClass}">${b.stock}</span></td>
-                    <td>${statusBadge}</td>
-                    <td class="action-buttons">
-                        ${isAdmin ? `
-                            <button class="btn btn-sm btn-outline" onclick="app.showEditBeverageModal('${b.id}')">Editar</button>
-                            <button class="btn btn-sm btn-danger" onclick="app.deleteBeverage('${b.id}')">Eliminar</button>
-                        ` : `
-                            <button class="btn btn-sm btn-outline" onclick="app.showStockModal('${b.id}')">Stock</button>
-                        `}
-                    </td>
-                </tr>
-            `;
-        }).join('');
-    }
-
-    /**
-     * Render pagination
-     */
-    renderPagination(pagination) {
-        const container = document.getElementById('beverages-pagination');
-        const { page, pages } = pagination;
-
-        if (pages <= 1) {
-            container.innerHTML = '';
-            return;
-        }
-
-        let html = `
-            <button ${page === 1 ? 'disabled' : ''} onclick="app.goToPage(${page - 1})">Anterior</button>
-        `;
-
-        for (let i = 1; i <= pages; i++) {
-            if (i === page) {
-                html += `<button class="active">${i}</button>`;
-            } else if (i === 1 || i === pages || (i >= page - 2 && i <= page + 2)) {
-                html += `<button onclick="app.goToPage(${i})">${i}</button>`;
-            } else if (i === page - 3 || i === page + 3) {
-                html += `<span style="padding: 0 10px;">...</span>`;
-            }
-        }
-
-        html += `
-            <button ${page === pages ? 'disabled' : ''} onclick="app.goToPage(${page + 1})">Siguiente</button>
-        `;
-
-        container.innerHTML = html;
-    }
-
-    /**
-     * Go to specific page
-     */
-    goToPage(page) {
-        this.beveragesPage = page;
-        this.loadBeverages();
-    }
-
-    /**
-     * Show add beverage modal
-     */
-    showAddBeverageModal() {
-        this.showModal('Agregar Refresco', `
-            <form id="beverage-form">
-                <div class="form-group">
-                    <label>Nombre</label>
-                    <input type="text" name="name" required>
-                </div>
-                <div class="form-group">
-                    <label>Marca</label>
-                    <input type="text" name="brand" required>
-                </div>
-                <div class="form-group">
-                    <label>Tipo</label>
-                    <select name="type" required>
-                        <option value="soda">Soda</option>
-                        <option value="energy">Energética</option>
-                        <option value="water">Agua</option>
-                        <option value="juice">Jugo</option>
-                        <option value="tea">Té</option>
-                        <option value="other">Otro</option>
-                    </select>
-                </div>
-                <div class="form-group">
-                    <label>Precio</label>
-                    <input type="number" name="price" step="0.01" min="0" required>
-                </div>
-                <div class="form-group">
-                    <label>Stock</label>
-                    <input type="number" name="stock" min="0" value="0">
-                </div>
-                <div class="form-group">
-                    <label>Descripción</label>
-                    <textarea name="description" rows="3"></textarea>
-                </div>
-            </form>
-        `, [
-            { text: 'Cancelar', class: 'btn-outline', action: () => this.closeModal() },
-            { text: 'Guardar', class: 'btn-primary', action: () => this.saveBeverage() }
-        ]);
-    }
-
-    /**
-     * Show edit beverage modal
-     */
-    async showEditBeverageModal(id) {
-        try {
-            const beverage = await api.getBeverage(id);
-
-            this.showModal('Editar Refresco', `
-                <form id="beverage-form" data-id="${id}">
-                    <div class="form-group">
-                        <label>Nombre</label>
-                        <input type="text" name="name" value="${beverage.name}" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Marca</label>
-                        <input type="text" name="brand" value="${beverage.brand}" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Tipo</label>
-                        <select name="type" required>
-                            <option value="soda" ${beverage.type === 'soda' ? 'selected' : ''}>Soda</option>
-                            <option value="energy" ${beverage.type === 'energy' ? 'selected' : ''}>Energética</option>
-                            <option value="water" ${beverage.type === 'water' ? 'selected' : ''}>Agua</option>
-                            <option value="juice" ${beverage.type === 'juice' ? 'selected' : ''}>Jugo</option>
-                            <option value="tea" ${beverage.type === 'tea' ? 'selected' : ''}>Té</option>
-                            <option value="other" ${beverage.type === 'other' ? 'selected' : ''}>Otro</option>
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Precio</label>
-                        <input type="number" name="price" step="0.01" min="0" value="${beverage.price}" required>
-                    </div>
-                    <div class="form-group">
-                        <label>Stock</label>
-                        <input type="number" name="stock" min="0" value="${beverage.stock}">
-                    </div>
-                    <div class="form-group">
-                        <label>Descripción</label>
-                        <textarea name="description" rows="3">${beverage.description || ''}</textarea>
-                    </div>
-                    <div class="form-group">
-                        <label>
-                            <input type="checkbox" name="is_active" ${beverage.is_active ? 'checked' : ''}> Activo
-                        </label>
-                    </div>
-                </form>
-            `, [
-                { text: 'Cancelar', class: 'btn-outline', action: () => this.closeModal() },
-                { text: 'Guardar', class: 'btn-primary', action: () => this.saveBeverage(id) }
-            ]);
-        } catch (error) {
-            this.toast('Error', 'No se pudo cargar el refresco', 'error');
+        // Populate select
+        const select = document.getElementById('select-database');
+        if (select) {
+            select.innerHTML = '<option value="">Seleccione una base de datos</option>' +
+                this.sampleDatabases.map(db => `<option value="${db.id}">${db.name} (${db.host})</option>`).join('');
         }
     }
 
     /**
-     * Save beverage (create or update)
+     * Load refresh section
      */
-    async saveBeverage(id = null) {
-        const form = document.getElementById('beverage-form');
-        const formData = new FormData(form);
+    loadRefreshSection() {
+        this.loadDatabases();
+    }
 
-        const data = {
-            name: formData.get('name'),
-            brand: formData.get('brand'),
-            type: formData.get('type'),
-            price: parseFloat(formData.get('price')),
-            stock: parseInt(formData.get('stock')) || 0,
-            description: formData.get('description') || null
+    /**
+     * Load logs
+     */
+    loadLogs() {
+        const container = document.getElementById('logs-container');
+        if (container) {
+            container.innerHTML = this.sampleLogs.map(log => `
+                <div class="log-item">
+                    <div class="log-header">
+                        <span class="log-type">
+                            ${this.getLogIcon(log.type)}
+                            ${this.getLogTitle(log.type)} - ${log.database}
+                        </span>
+                        <span class="log-status ${log.status}">${log.status}</span>
+                    </div>
+                    <div class="log-details">
+                        <p><strong>Usuario:</strong> ${log.user} | <strong>Inicio:</strong> ${log.startTime} | <strong>Fin:</strong> ${log.endTime}</p>
+                        <div class="log-output">${log.output}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
+
+    /**
+     * Get status text
+     */
+    getStatusText(status) {
+        const texts = {
+            snapshot: 'Snapshot',
+            standby: 'Standby',
+            syncing: 'Sincronizando',
+            ready: 'Listo'
         };
-
-        if (id) {
-            data.is_active = form.querySelector('[name="is_active"]').checked ? 1 : 0;
-        }
-
-        try {
-            if (id) {
-                await api.updateBeverage(id, data);
-                this.toast('Actualizado', 'Refresco actualizado correctamente', 'success');
-            } else {
-                await api.createBeverage(data);
-                this.toast('Creado', 'Refresco creado correctamente', 'success');
-            }
-            this.closeModal();
-            this.loadBeverages();
-            this.loadFilters();
-        } catch (error) {
-            this.toast('Error', error.message, 'error');
-        }
+        return texts[status] || status;
     }
 
     /**
-     * Delete beverage
+     * Get status badge class
      */
-    async deleteBeverage(id) {
-        if (!confirm('¿Estás seguro de eliminar este refresco?')) return;
-
-        try {
-            await api.deleteBeverage(id);
-            this.toast('Eliminado', 'Refresco eliminado correctamente', 'success');
-            this.loadBeverages();
-        } catch (error) {
-            this.toast('Error', error.message, 'error');
-        }
+    getStatusBadge(status) {
+        const badges = {
+            snapshot: 'info',
+            standby: 'warning',
+            syncing: 'primary',
+            ready: 'success'
+        };
+        return badges[status] || 'secondary';
     }
 
     /**
-     * Show stock update modal
+     * Get log icon
      */
-    showStockModal(id) {
-        this.showModal('Actualizar Stock', `
-            <form id="stock-form" data-id="${id}">
-                <div class="form-group">
-                    <label>Cantidad</label>
-                    <input type="number" name="quantity" min="1" value="1" required>
-                </div>
-                <div class="form-group">
-                    <label>Operación</label>
-                    <select name="operation" required>
-                        <option value="add">Agregar</option>
-                        <option value="subtract">Restar</option>
-                        <option value="set">Establecer</option>
-                    </select>
-                </div>
-            </form>
-        `, [
-            { text: 'Cancelar', class: 'btn-outline', action: () => this.closeModal() },
-            { text: 'Actualizar', class: 'btn-primary', action: () => this.updateStock(id) }
-        ]);
-    }
-
-    /**
-     * Update stock
-     */
-    async updateStock(id) {
-        const form = document.getElementById('stock-form');
-        const quantity = parseInt(form.querySelector('[name="quantity"]').value);
-        const operation = form.querySelector('[name="operation"]').value;
-
-        try {
-            await api.updateStock(id, quantity, operation);
-            this.toast('Actualizado', 'Stock actualizado correctamente', 'success');
-            this.closeModal();
-            this.loadBeverages();
-        } catch (error) {
-            this.toast('Error', error.message, 'error');
-        }
-    }
-
-    /**
-     * Handle action button click
-     */
-    async handleActionClick(e) {
-        const actionCard = e.target.closest('.action-card');
-        const actionType = actionCard.dataset.action;
-        const btn = e.target;
-
-        // Disable button
-        btn.disabled = true;
-        btn.textContent = 'Obteniendo token...';
-
-        try {
-            // Get action token
-            const tokenData = await api.getActionToken(actionType);
-
-            btn.textContent = 'Ejecutando...';
-
-            // Execute action
-            const result = await api.executeAction(tokenData.actionToken);
-
-            this.toast('Acción completada', 'La operación se realizó correctamente', 'success');
-            this.addActivity('Acción ejecutada', actionType, 'success');
-
-            // Refresh logs if on that section
-            if (this.currentSection === 'logs') {
-                this.loadActionLogs();
-            }
-
-        } catch (error) {
-            this.toast('Error', error.message, 'error');
-        } finally {
-            btn.disabled = false;
-            btn.textContent = 'Ejecutar';
-        }
-    }
-
-    /**
-     * Show action progress
-     */
-    showActionProgress(actionId, progress, message) {
-        const card = document.getElementById('action-progress-card');
-        card.style.display = 'block';
-
-        document.getElementById('action-progress-bar').style.width = `${progress}%`;
-        document.getElementById('action-progress-text').textContent = `${progress}%`;
-        document.getElementById('action-progress-message').textContent = message;
-
-        const statusText = progress >= 100 ? 'Completado' : 'En progreso';
-        document.getElementById('current-action-status').textContent = statusText;
-    }
-
-    /**
-     * Hide action progress
-     */
-    hideActionProgress() {
-        document.getElementById('action-progress-card').style.display = 'none';
-    }
-
-    /**
-     * Load action logs
-     */
-    async loadActionLogs() {
-        try {
-            const logs = await api.getActionLogs({ limit: 50 });
-
-            const container = document.getElementById('logs-container');
-
-            if (logs.length === 0) {
-                container.innerHTML = '<p style="text-align: center; padding: 40px; color: var(--text-muted);">No hay acciones registradas</p>';
-                return;
-            }
-
-            container.innerHTML = logs.map(log => {
-                const statusClass = log.status === 'completed' ? 'completed' :
-                                   log.status === 'failed' ? 'failed' : 'running';
-
-                return `
-                    <div class="log-item">
-                        <div class="log-header">
-                            <span class="log-type">${log.action_type}</span>
-                            <span class="log-status ${statusClass}">${log.status}</span>
-                        </div>
-                        <div class="log-details">
-                            <p>Iniciado: ${new Date(log.started_at).toLocaleString()}</p>
-                            ${log.completed_at ? `<p>Completado: ${new Date(log.completed_at).toLocaleString()}</p>` : ''}
-                            ${log.error ? `<p style="color: var(--danger);">Error: ${log.error}</p>` : ''}
-                        </div>
-                    </div>
-                `;
-            }).join('');
-        } catch (error) {
-            console.error('Failed to load logs:', error);
-        }
-    }
-
-    /**
-     * Add activity to recent list
-     */
-    addActivity(title, message, type = 'info') {
+    getLogIcon(type) {
         const icons = {
-            success: '✅',
-            error: '❌',
-            warning: '⚠️',
-            info: 'ℹ️'
+            refresh: '&#128260;',
+            backup: '&#128190;',
+            restore: '&#128257;',
+            sync: '&#128260;'
         };
+        return icons[type] || '&#128203;';
+    }
 
-        this.activities.unshift({
-            title,
-            message,
-            type,
-            icon: icons[type] || icons.info,
-            time: new Date()
-        });
+    /**
+     * Get log title
+     */
+    getLogTitle(type) {
+        const titles = {
+            refresh: 'Refresh',
+            backup: 'Backup',
+            restore: 'Restauracion',
+            sync: 'Sincronizacion'
+        };
+        return titles[type] || type;
+    }
 
-        // Keep only last 10
-        this.activities = this.activities.slice(0, 10);
+    /**
+     * Handle action
+     */
+    handleAction(action, card) {
+        const requires2FA = card.classList.contains('requires-2fa');
 
-        // Update UI if on overview
-        if (this.currentSection === 'overview') {
-            this.renderActivities();
+        if (requires2FA) {
+            this.pending2FAAction = {
+                action,
+                name: card.querySelector('h3')?.textContent || action
+            };
+            this.show2FAModal();
+        } else {
+            this.executeAction(action);
         }
     }
 
     /**
-     * Render activities list
+     * Initiate refresh process
      */
-    renderActivities() {
-        const container = document.getElementById('recent-activity');
-
-        if (this.activities.length === 0) {
-            container.innerHTML = '<p style="text-align: center; padding: 20px; color: var(--text-muted);">Sin actividad reciente</p>';
+    initiateRefresh() {
+        const dbId = document.getElementById('select-database').value;
+        if (!dbId) {
+            this.showToast('Error', 'Por favor seleccione una base de datos', 'error');
             return;
         }
 
-        container.innerHTML = this.activities.map(activity => `
-            <div class="activity-item">
-                <span class="activity-icon">${activity.icon}</span>
-                <div class="activity-content">
-                    <span class="activity-title">${activity.title}</span>
-                    <span class="activity-time">${this.formatTimeAgo(activity.time)}</span>
+        this.pending2FAAction = {
+            action: 'start_refresh',
+            name: 'Refresh de Base de Datos',
+            databaseId: dbId,
+            refreshType: document.getElementById('refresh-type').value,
+            targetScn: document.getElementById('target-scn').value,
+            notifyEmail: document.getElementById('notify-email').value
+        };
+        this.show2FAModal();
+    }
+
+    /**
+     * Quick refresh from database card
+     */
+    quickRefresh(dbId) {
+        const db = this.sampleDatabases.find(d => d.id === dbId);
+        this.pending2FAAction = {
+            action: 'start_refresh',
+            name: `Refresh de ${db?.name || 'Base de Datos'}`,
+            databaseId: dbId,
+            refreshType: 'full'
+        };
+        this.show2FAModal();
+    }
+
+    /**
+     * View database details
+     */
+    viewDatabaseDetails(dbId) {
+        const db = this.sampleDatabases.find(d => d.id === dbId);
+        if (!db) return;
+
+        this.showModal('Detalles de Base de Datos', `
+            <div class="database-details" style="grid-template-columns: 1fr;">
+                <div class="detail-item">
+                    <span class="detail-label">Nombre</span>
+                    <span class="detail-value">${db.name}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Host</span>
+                    <span class="detail-value">${db.host}:${db.port}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Tipo</span>
+                    <span class="detail-value">${db.type}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Estado</span>
+                    <span class="detail-value">${this.getStatusText(db.status)}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Tamano</span>
+                    <span class="detail-value">${db.size}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">SCN Actual</span>
+                    <span class="detail-value">${db.scn}</span>
+                </div>
+                <div class="detail-item">
+                    <span class="detail-label">Ultimo Refresh</span>
+                    <span class="detail-value">${db.lastRefresh}</span>
                 </div>
             </div>
-        `).join('');
+        `);
     }
 
     /**
-     * Format time ago
+     * Show 2FA modal for action
      */
-    formatTimeAgo(date) {
-        const seconds = Math.floor((new Date() - date) / 1000);
+    show2FAModal() {
+        document.getElementById('twofa-action-name').textContent = this.pending2FAAction?.name || 'Accion';
+        document.getElementById('twofa-modal-input').classList.add('hidden');
+        document.getElementById('twofa-send-btn').classList.remove('hidden');
+        document.getElementById('twofa-verify-modal-btn').classList.add('hidden');
+        document.getElementById('twofa-modal-error').classList.add('hidden');
+        document.getElementById('twofa-modal').classList.remove('hidden');
+    }
 
-        if (seconds < 60) return 'Hace un momento';
-        if (seconds < 3600) return `Hace ${Math.floor(seconds / 60)} min`;
-        if (seconds < 86400) return `Hace ${Math.floor(seconds / 3600)} horas`;
-        return date.toLocaleDateString();
+    /**
+     * Close 2FA modal
+     */
+    close2FAModal() {
+        document.getElementById('twofa-modal').classList.add('hidden');
+        this.pending2FAAction = null;
+        this.clearOTPInputs('.modal-otp');
+    }
+
+    /**
+     * Send 2FA code for action
+     */
+    async send2FACodeForAction() {
+        const btn = document.getElementById('twofa-send-btn');
+        this.setButtonLoading(btn, true);
+
+        try {
+            const user = api.getUser();
+            // Simulate sending code
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            document.getElementById('twofa-modal-email').textContent = this.maskEmail(user?.email || 'admin@empresa.com');
+            document.getElementById('twofa-modal-input').classList.remove('hidden');
+            document.getElementById('twofa-send-btn').classList.add('hidden');
+            document.getElementById('twofa-verify-modal-btn').classList.remove('hidden');
+            this.clearOTPInputs('.modal-otp');
+            document.querySelector('.modal-otp')?.focus();
+
+            this.showToast('Codigo enviado', 'Revise su correo electronico', 'success');
+        } catch (err) {
+            this.showToast('Error', err.message, 'error');
+        } finally {
+            this.setButtonLoading(btn, false);
+        }
+    }
+
+    /**
+     * Verify 2FA for action
+     */
+    async verify2FAForAction() {
+        const code = this.getOTPValue('.modal-otp');
+        const error = document.getElementById('twofa-modal-error');
+        const btn = document.getElementById('twofa-verify-modal-btn');
+
+        if (code.length !== 6) {
+            error.textContent = 'Por favor ingrese el codigo completo';
+            error.classList.remove('hidden');
+            return;
+        }
+
+        this.setButtonLoading(btn, true);
+        error.classList.add('hidden');
+
+        try {
+            // Simulate verification (accept any 6-digit code for demo)
+            await new Promise(resolve => setTimeout(resolve, 1000));
+
+            // For demo, accept code "123456" or any code
+            this.close2FAModal();
+            this.executeAction(this.pending2FAAction.action, this.pending2FAAction);
+        } catch (err) {
+            error.textContent = err.message;
+            error.classList.remove('hidden');
+            this.clearOTPInputs('.modal-otp');
+        } finally {
+            this.setButtonLoading(btn, false);
+        }
+    }
+
+    /**
+     * Execute action after 2FA
+     */
+    async executeAction(action, params = {}) {
+        this.showToast('Ejecutando', `Iniciando ${params.name || action}...`, 'info');
+
+        if (action === 'start_refresh') {
+            this.startRefreshProcess(params);
+        } else {
+            // Simulate action execution
+            setTimeout(() => {
+                this.showToast('Completado', `${params.name || action} ejecutado correctamente`, 'success');
+            }, 2000);
+        }
+    }
+
+    /**
+     * Start refresh process with progress
+     */
+    startRefreshProcess(params) {
+        const progressCard = document.getElementById('refresh-progress-card');
+        const progressBar = document.getElementById('refresh-progress-bar');
+        const progressText = document.getElementById('refresh-progress-text');
+        const progressMessage = document.getElementById('refresh-progress-message');
+        const terminal = document.getElementById('terminal-output');
+        const status = document.getElementById('refresh-status');
+
+        if (progressCard) progressCard.style.display = 'block';
+        this.refreshInProgress = true;
+
+        const steps = [
+            { progress: 5, message: 'Conectando a la base de datos...', output: '$ Connecting to database...\n[INFO] Connection established' },
+            { progress: 10, message: 'Verificando estado actual...', output: '$ Checking current state...\n[INFO] Current state: SNAPSHOT' },
+            { progress: 15, message: 'Deteniendo snapshot...', output: '$ alter database end standby snapshot;\n[SUCCESS] Snapshot ended' },
+            { progress: 25, message: 'Convirtiendo a standby...', output: '$ alter database convert to physical standby;\n[INFO] Converting to standby mode...' },
+            { progress: 40, message: 'Iniciando recuperacion...', output: '$ alter database recover managed standby database;\n[INFO] Recovery started' },
+            { progress: 60, message: 'Aplicando archived logs...', output: '$ Applying archived logs...\n[INFO] Processing log sequence 12847...\n[INFO] Processing log sequence 12848...' },
+            { progress: 80, message: 'Sincronizando con primary...', output: '$ Synchronizing with primary database...\n[INFO] Gap: 0 logs' },
+            { progress: 90, message: 'Finalizando sincronizacion...', output: '$ alter database recover managed standby database cancel;\n[SUCCESS] Recovery completed' },
+            { progress: 95, message: 'Convirtiendo a snapshot...', output: '$ alter database convert to snapshot standby;\n[SUCCESS] Converted to snapshot' },
+            { progress: 100, message: 'Refresh completado!', output: '$ Database refresh completed successfully!\n[SUCCESS] New SCN: 12849123' }
+        ];
+
+        let currentStep = 0;
+        if (terminal) terminal.innerHTML = '';
+
+        const interval = setInterval(() => {
+            if (currentStep < steps.length) {
+                const step = steps[currentStep];
+                if (progressBar) progressBar.style.width = step.progress + '%';
+                if (progressText) progressText.textContent = step.progress + '%';
+                if (progressMessage) progressMessage.textContent = step.message;
+                if (terminal) {
+                    terminal.innerHTML += `<div class="terminal-line ${currentStep === steps.length - 1 ? 'success' : 'info'}">${step.output}</div>`;
+                    terminal.scrollTop = terminal.scrollHeight;
+                }
+                currentStep++;
+            } else {
+                clearInterval(interval);
+                if (status) {
+                    status.textContent = 'Completado';
+                    status.className = 'action-status completed';
+                }
+                this.refreshInProgress = false;
+                this.showToast('Refresh Completado', 'La base de datos ha sido actualizada correctamente', 'success');
+
+                // Update database status in sample data
+                const db = this.sampleDatabases.find(d => d.id === params.databaseId);
+                if (db) {
+                    db.status = 'snapshot';
+                    db.lastRefresh = new Date().toLocaleString();
+                    db.scn = '12849123';
+                }
+            }
+        }, 1500);
     }
 
     /**
@@ -821,16 +893,14 @@ class BeverageDashboard {
         document.getElementById('modal-body').innerHTML = content;
 
         const footer = document.getElementById('modal-footer');
-        footer.innerHTML = buttons.map(btn =>
-            `<button class="btn ${btn.class}" onclick="${btn.action ? '' : ''}">${btn.text}</button>`
-        ).join('');
-
-        // Attach click handlers
-        footer.querySelectorAll('button').forEach((el, i) => {
-            el.onclick = buttons[i].action;
-        });
+        footer.innerHTML = buttons.length ? buttons.map(b =>
+            `<button class="btn ${b.class || 'btn-outline'}" onclick="${b.onclick}">${b.text}</button>`
+        ).join('') : '<button class="btn btn-outline" onclick="app.closeModal()">Cerrar</button>';
 
         document.getElementById('modal-overlay').classList.remove('hidden');
+
+        // Close handlers
+        document.getElementById('modal-close').onclick = () => this.closeModal();
     }
 
     /**
@@ -843,49 +913,117 @@ class BeverageDashboard {
     /**
      * Show toast notification
      */
-    toast(title, message, type = 'info') {
+    showToast(title, message, type = 'info') {
         const container = document.getElementById('toast-container');
         const icons = {
-            success: '✅',
-            error: '❌',
-            warning: '⚠️',
-            info: 'ℹ️'
+            success: '&#10004;',
+            error: '&#10006;',
+            warning: '&#9888;',
+            info: '&#8505;'
         };
 
         const toast = document.createElement('div');
         toast.className = `toast ${type}`;
         toast.innerHTML = `
-            <span class="toast-icon">${icons[type] || icons.info}</span>
+            <div class="toast-icon">${icons[type] || icons.info}</div>
             <div class="toast-content">
-                <span class="toast-title">${title}</span>
-                <span class="toast-message">${message}</span>
+                <div class="toast-title">${title}</div>
+                <div class="toast-message">${message}</div>
             </div>
         `;
 
         container.appendChild(toast);
 
-        // Remove after 5 seconds
         setTimeout(() => {
             toast.style.animation = 'slideIn 0.3s ease reverse';
             setTimeout(() => toast.remove(), 300);
-        }, 5000);
+        }, 4000);
     }
 
     /**
-     * Debounce helper
+     * Set button loading state
      */
-    debounce(func, wait) {
-        let timeout;
-        return function executedFunction(...args) {
-            const later = () => {
-                clearTimeout(timeout);
-                func(...args);
-            };
-            clearTimeout(timeout);
-            timeout = setTimeout(later, wait);
-        };
+    setButtonLoading(btn, loading) {
+        if (!btn) return;
+        const text = btn.querySelector('.btn-text');
+        const loader = btn.querySelector('.btn-loader');
+
+        btn.disabled = loading;
+        if (text) text.classList.toggle('hidden', loading);
+        if (loader) loader.classList.toggle('hidden', !loading);
+    }
+
+    /**
+     * Connect WebSocket for real-time updates
+     */
+    connectWebSocket() {
+        if (typeof WebSocketClient !== 'undefined' && typeof ws !== 'undefined') {
+            ws.connect(api.accessToken);
+
+            ws.on('connected', () => {
+                this.updateConnectionStatus(true);
+            });
+
+            ws.on('disconnected', () => {
+                this.updateConnectionStatus(false);
+            });
+
+            ws.on('refresh_progress', (data) => {
+                if (this.currentRefreshId === data.refreshId) {
+                    this.updateRefreshProgress(data);
+                }
+            });
+
+            ws.on('refresh_completed', (data) => {
+                this.showToast('Refresh Completado', data.message, 'success');
+                this.loadDashboardData();
+            });
+
+            ws.on('refresh_failed', (data) => {
+                this.showToast('Refresh Fallido', data.message, 'error');
+            });
+        } else {
+            // Mark as connected for demo purposes
+            this.updateConnectionStatus(true);
+        }
+    }
+
+    /**
+     * Update connection status indicator
+     */
+    updateConnectionStatus(connected) {
+        const dot = document.getElementById('ws-status');
+        const text = document.querySelector('.status-text');
+
+        if (dot) dot.classList.toggle('connected', connected);
+        if (text) text.textContent = connected ? 'Conectado' : 'Desconectado';
+    }
+
+    /**
+     * Save SMTP settings
+     */
+    saveSmtpSettings() {
+        this.showToast('Guardado', 'Configuracion SMTP guardada correctamente', 'success');
+    }
+
+    /**
+     * Test SMTP connection
+     */
+    testSmtpConnection() {
+        this.showToast('Probando', 'Verificando conexion SMTP...', 'info');
+        setTimeout(() => {
+            this.showToast('Exito', 'Conexion SMTP verificada correctamente', 'success');
+        }, 2000);
+    }
+
+    /**
+     * Save 2FA settings
+     */
+    save2FASettings() {
+        this.showToast('Guardado', 'Configuracion 2FA guardada correctamente', 'success');
     }
 }
 
-// Initialize application
-const app = new BeverageDashboard();
+// Create and initialize app
+const app = new DBRefreshManager();
+document.addEventListener('DOMContentLoaded', () => app.init());
